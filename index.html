@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>درجاتي - كيمياء 2-1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.sheetjs.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://script.google.com https://script.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Amiri,serif;font-size:18px;background:#eef8f0;color:#163a24}
+header{background:#2f8f55;color:#fff;text-align:center;padding:20px}
+h1{margin:0;font-size:20px} header p{margin:6px 0 0;font-size:14px}
+main{max-width:480px;margin:auto;padding:16px}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #0001}
+label{display:block;margin-bottom:8px;font-weight:bold}
+input,button{width:100%;font:inherit;font-size:18px;padding:12px;border-radius:10px}
+input{border:1px solid #b9dcc4;text-align:center;letter-spacing:2px}
+button{margin-top:10px;border:0;background:#2f8f55;color:#fff;cursor:pointer}
+button:disabled{opacity:.6}
+#msg{color:#b3261e;text-align:center;min-height:20px;margin:10px 0 0}
+.row{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #e3f1e7}
+.row b{white-space:nowrap}
+.total{font-size:20px;border:0;font-weight:bold;color:#2f8f55}
+[hidden]{display:none!important}
+nav{display:flex;gap:8px;margin-bottom:14px} nav button{margin:0;background:#d5efdc;color:#163a24} nav button.on{background:#2f8f55;color:#fff}
+#report{white-space:pre-line;line-height:1.8}
+/*big*/ body{font-size:22px} h1{font-size:28px} header p{font-size:20px} input,button{font-size:23px} #name{font-size:23px!important} .total{font-size:26px}
+</style></head>
+<body>
+<header><h1>ثانوية ابن القيم</h1><p>مادة الكيمياء — الفصل الدراسي الأول 1448</p><p>المعلم: عبد الله جواد</p></header>
+<main>
+<nav><button type="button" id="tS" class="on">الطالب</button><button type="button" id="tT">المعلم</button></nav>
+<form class="card" id="login">
+  <label for="id">السجل المدني</label>
+  <input id="id" inputmode="numeric" maxlength="10" autocomplete="off" required>
+  <button id="go">عرض درجاتي</button>
+  <p id="msg" role="alert"></p>
+</form>
+<section id="result" hidden>
+  <div class="card"><h2 id="name" style="margin:0;font-size:18px"></h2></div>
+  <div class="card" id="list"></div>
+  <button id="out">خروج</button>
+</section>
+<form class="card" id="teacher" hidden>
+  <label for="pass">كلمة مرور المعلم</label><input id="pass" type="password">
+  <label for="file" style="margin-top:12px">كشوف الفصول من نور (يمكن اختيار عدة ملفات)</label>
+  <input id="file" type="file" multiple accept=".xlsx,.xls,.csv" required style="font-size:14px">
+  <button id="up">رفع وربط</button>
+  <p id="report" role="status"></p>
+</form>
+</main>
+<script>
+const $ = i => document.getElementById(i);
+function line(label, value, cls) {
+  const d = document.createElement('div'); d.className = 'row ' + (cls || '');
+  const a = document.createElement('span'), b = document.createElement('b');
+  a.textContent = label; b.textContent = value; d.append(a, b); $('list').append(d);
+}
+function show(r) {
+  $('go').disabled = false;
+  if (r.error) { $('msg').textContent = r.error; return; }
+  $('msg').textContent = ''; $('name').textContent = r.name; $('list').textContent = '';
+  const f = (s, m) => s === '' ? 'لم تُرصد' : s + ' من ' + m;
+  r.items.forEach(x => line(x.label, f(x.score, x.max)));
+  if (r.total !== '') line('المجموع', f(r.total, r.totalMax), 'total');
+  $('login').hidden = true; $('result').hidden = false;
+}
+const norm = v => String(v).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632)
+  .replace(/[۰-۹]/g, d => d.charCodeAt(0) - 1776).replace(/\D/g, '');
+// رابط واجهة البيانات (Apps Script). الطلب بدون كوكيز فلا تتأثر بحسابات قوقل في الجهاز
+const API = 'https://script.google.com/macros/s/AKfycbylRjcVgSxIJba91GAtqQ0q1bAR8sv41Io_gSUpveB81gPN6Okgko5gIGwZ7Dxr9vfW/exec';
+function call(fn, args, done) {
+  const body = fn === 'getGrades' ? { action: 'grades', id: args[0] }
+    : { action: 'upload', password: args[0], rows: args[1] };
+  fetch(API, { method: 'POST', body: JSON.stringify(body), credentials: 'omit', redirect: 'follow', cache: 'no-store' })
+    .then(r => r.json()).then(done)
+    .catch(() => done({ error: 'تعذر الاتصال، حاول مرة أخرى' }));
+}
+$('login').onsubmit = e => {
+  e.preventDefault(); $('go').disabled = true; $('msg').textContent = '';
+  call('getGrades', [norm($('id').value)], show);
+};
+// مكتبة قراءة الإكسل تُحمَّل فقط عند فتح تبويب المعلم، مع التحقق من سلامتها
+let xlsxReady;
+function loadXLSX() {
+  return xlsxReady || (xlsxReady = new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+    s.integrity = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
+    s.crossOrigin = 'anonymous';
+    s.onload = ok; s.onerror = () => { xlsxReady = null; no(); };
+    document.head.append(s);
+  }));
+}
+// قراءة كشف نور: الأسماء والسجلات ورقم الفصل من جميع الأوراق
+function readRows(wb) {
+  const out = [];
+  let grade = '', num = '';
+  for (const s of wb.SheetNames) {
+    const g = XLSX.utils.sheet_to_json(wb.Sheets[s], { header: 1, raw: false, defval: '' });
+    let n = -1, i = -1;
+    for (const row of g) {
+      const r = row.map(c => String(c).trim());
+      if (r.includes('الفصل')) num = r.find(c => /^\d+$/.test(c)) || num;
+      if (r.includes('الصف')) grade = ['ثاني', 'ثالث', 'أول'].find(w => r.join(' ').includes(w)) || grade;
+      const a = r.findIndex(c => /^(اسم الطالب|الاسم)$/.test(c)), b = r.findIndex(c => c.includes('السجل المدني'));
+      if (a >= 0 && b >= 0) { n = a; i = b; continue; }
+      if (n >= 0 && r[n] && norm(r[i]).length === 10) out.push([r[n], norm(r[i]), grade + ' ' + num]);
+    }
+  }
+  return out;
+}
+$('teacher').onsubmit = async e => {
+  e.preventDefault();
+  const say = t => { $('report').textContent = t; $('up').disabled = false; };
+  $('up').disabled = true; $('report').textContent = 'جارٍ الرفع...';
+  let rows = [];
+  try { await loadXLSX(); } catch (x) { return say('تعذر تحميل قارئ ملفات الإكسل، تأكد من الإنترنت'); }
+  try { for (const f of $('file').files) rows = rows.concat(readRows(XLSX.read(await f.arrayBuffer()))); }
+  catch (x) { return say('تعذرت قراءة أحد الملفات'); }
+  if (!rows.length) return say('لم أجد عمودي «الاسم» و«رقم السجل المدني»');
+  call('uploadIds', [$('pass').value, rows], r => {
+    $('pass').value = '';
+    say(r.error ? r.error : 'تم ربط ' + r.linked + ' طالباً\nالفصول: ' + r.classes.join('، '));
+  });
+};
+function tab(t) {
+  $('teacher').hidden = !t; $('login').hidden = t; $('result').hidden = true; $('list').textContent = '';
+  $('id').value = ''; $('pass').value = ''; $('msg').textContent = '';
+  if (t) loadXLSX().catch(() => {});
+  $('tT').classList.toggle('on', t); $('tS').classList.toggle('on', !t);
+}
+$('tT').onclick = () => tab(true); $('tS').onclick = () => tab(false);
+$('out').onclick = () => { $('result').hidden = true; $('login').hidden = false; $('id').value = ''; $('name').textContent = ''; $('list').textContent = ''; };
+</script>
+</body></html>
